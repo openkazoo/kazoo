@@ -120,14 +120,13 @@ data(Action, TimeLimit, Format, URL) ->
           {'ok', kz_json:object() | kz_json:objects()} |
           kz_datamgr:data_error().
 save_record_param(Data,Call) ->
-    CallId = case source_leg_of_dtmf(Data, Call) of
-                 'a' ->
-                     lager:debug("leg 'a': ~p",[CallId]),
-                     kapps_call:call_id(Call);
-                 'b' ->
-                     lager:debug("leg 'b': ~p",[CallId]),
-                     kapps_call:other_leg_call_id(Call)
-             end,
+    {CallId, Leg} = case source_leg_of_dtmf(Data, Call) of
+                        'a' ->
+                            {kapps_call:call_id(Call), 'a'};
+                        'b' ->
+                            {kapps_call:other_leg_call_id(Call), 'b'}
+                    end,
+    lager:debug("recording initiated by leg ~p: ~p", [Leg, CallId]),
     VObj = kz_json:set_value(<<"record_initiator_id">>, CallId, kz_json:new()),
     VObj1 = kz_json:set_value(<<"record_start_at">>, kz_time:current_unix_tstamp(), VObj),
     KObj = kz_json:set_value(<<"key">>, CallId, kz_json:new()),
