@@ -26,7 +26,7 @@
         ,code_change/4
         ]).
 
--export([format_status/2]).
+-export([format_status/1]).
 
 -include("konami.hrl").
 
@@ -276,12 +276,13 @@ terminate(_Reason, _StateName, #state{call_id=CallId
 code_change(_OldVsn, StateName, State, _Extra) ->
     {'ok', StateName, State}.
 
--spec format_status(any(), [any(), state()]) -> any().
-format_status(_, [_Dict, #state{call_id=CallId
-                               ,other_leg=OtherLeg
-                               }]) ->
-    [{'data', [{"StateData", {CallId, OtherLeg}}]}].
-
+-spec format_status(map()) -> map().
+format_status(#{data := #state{call_id=CallId
+                              ,other_leg=OtherLeg
+                              }}=Status) ->
+    Status#{data => {CallId, OtherLeg}};
+format_status(Status) ->
+    Status.
 %%%=============================================================================
 %%% Internal functions
 %%%=============================================================================
