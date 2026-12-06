@@ -1,0 +1,48 @@
+-module(acdc_queue_fsm_timeout_tests).
+
+-spec test() -> ok.
+-include_lib("eunit/include/eunit.hrl").
+-include("../src/acdc_queue_fsm.hrl").
+
+-spec end_ringing_call_test_() -> tuple().
+end_ringing_call_test_() ->
+    {setup
+    ,fun() -> meck:new([acdc_stats, webseq], [stub_all]) end
+    ,fun(_) -> meck:unload([acdc_stats, webseq]) end
+    ,[fun caller_hangs_up/0, fun queue_times_out/0, fun no_ringing_agents/0]
+    }.
+
+caller_hangs_up() ->
+    [A, B] = ringing_agents(),
+    Hangup = kz_json:from_list([{<<"Call-ID">>, <<"call">>}]),
+    State = ringing_call([A, B]),
+    ?assertMatch({next_state, ready, _, hibernate}, acdc_queue_fsm:connecting(cast, {member_hungup, Hangup}, State)),
+    ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {cancel_member_call, Hangup}], listener_commands()).
+
+queue_times_out() ->
+    [A, B] = ringing_agents(),
+    ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {timeout_member_call, undefined}], expire_call([A, B])).
+
+no_ringing_agents() ->
+    ?assertEqual([{timeout_member_call, undefined}], expire_call(undefined)),
+    ?assertEqual([{timeout_member_call, undefined}], expire_call([])).
+
+expire_call(Winners) ->
+    State = ringing_call(Winners),
+    Event = {timeout, State#state.connection_timer_ref, connection_timer_expired},
+    ?assertMatch({next_state, ready, _, hibernate}, acdc_queue_fsm:connecting(info, Event, State)),
+    listener_commands().
+
+ringing_call(Winners) ->
+    Call = kapps_call:set_call_id(<<"call">>, kapps_call:new()),
+    kapps_call:put_callid(Call),
+    #state{listener_proc=self(), member_call=Call, member_call_winners=Winners, connection_timer_ref=make_ref()}.
+
+ringing_agents() ->
+    [kz_json:from_list([{<<"Agent-ID">>, <<"a">>}]), kz_json:from_list([{<<"Agent-ID">>, <<"b">>}])].
+
+listener_commands() ->
+    receive
+        {'$gen_cast', {'$client_cast', Command}} -> [Command | listener_commands()]
+    after 0 -> []
+    end.
