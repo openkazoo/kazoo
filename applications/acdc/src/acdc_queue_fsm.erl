@@ -64,43 +64,7 @@
 -define(AGENT_RING_TIMEOUT, 5).
 -define(AGENT_RING_TIMEOUT_MESSAGE, 'agent_timer_expired').
 
--record(state, {listener_proc :: pid() | undefined
-               ,manager_proc :: pid()
-               ,connect_wins = [] :: kz_json:objects()
-               ,connect_resps = [] :: kz_json:objects()
-               ,collect_ref :: kz_term:api_reference()
-               ,account_id :: kz_term:ne_binary()
-               ,account_db :: kz_term:ne_binary()
-               ,queue_id :: kz_term:ne_binary()
-
-               ,timer_ref :: kz_term:api_reference() % for tracking timers
-               ,connection_timer_ref :: kz_term:api_reference() % how long can a caller wait in the queue
-               ,agent_ring_timer_ref :: kz_term:api_reference() % how long to ring an agent before moving to the next
-
-               ,member_call :: kapps_call:call()
-               ,member_call_start :: kz_term:api_non_neg_integer()
-               ,member_call_winners :: [kz_term:api_object()] | 'undefined' %% list of who won the call
-
-                                       %% Config options
-               ,name :: kz_term:ne_binary()
-               ,connection_timeout :: pos_integer()
-               ,agent_ring_timeout = 10 :: pos_integer() % how long to ring an agent before giving up
-               ,max_queue_size = 0 :: integer() % restrict the number of the queued callers
-               ,ring_simultaneously = 1 :: integer() % how many agents to try ringing at a time (first one wins)
-               ,enter_when_empty = true :: boolean() % if a queue is agent-less, can the caller enter?
-               ,agent_wrapup_time = 0 :: integer() % forced wrapup time for an agent after a call
-
-               ,announce :: kz_term:ne_binary() % media to play to customer when about to be connected to agent
-
-               ,caller_exit_key :: kz_term:ne_binary() % DTMF a caller can press to leave the queue
-               ,record_caller = 'false' :: boolean() % record the caller
-               ,recording_url :: kz_term:api_binary() %% URL of where to POST recordings
-               ,cdr_url :: kz_term:api_binary() % optional URL to request for extra CDR data
-
-               ,notifications :: kz_term:api_object()
-
-               ,callback_details :: {kz_term:ne_binary(), kz_term:ne_binary()} | 'undefined'
-               }).
+-include("acdc_queue_fsm.hrl").
 -type state() :: #state{}.
 
 -define(WSD_ID, {'file', <<(get('callid'))/binary, "_queue_fsm">>}).
@@ -589,11 +553,7 @@ connecting('cast', {'member_call_cancel', JObj}, #state{listener_proc=ListenerSr
 
             webseq:evt(?WSD_ID, self(), CallId, <<"member call finish - DTMF">>),
 
-            lists:foreach(fun(Winner) ->
-                                  lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                                  acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                          end,
-                          Winners),
+            timeout_winners(ListenerSrv, Winners),
             acdc_queue_listener:exit_member_call(ListenerSrv),
             _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_EXIT),
             {'next_state', 'ready', clear_member_call(State), 'hibernate'};
@@ -702,9 +662,11 @@ connecting('cast', {'member_hungup', CallEvt}, #state{listener_proc=ListenerSrv
 connecting('cast', {'member_hungup', CallEvt}, #state{listener_proc=ListenerSrv
                                                      ,account_id=AccountId
                                                      ,queue_id=QueueId
+                                                     ,member_call_winners=Winners
                                                      ,member_call=Call
                                                      }=State) ->
     lager:debug("caller hungup while we waited for the agent to connect"),
+    timeout_winners(ListenerSrv, Winners),
     acdc_queue_listener:cancel_member_call(ListenerSrv, CallEvt),
     CallId = kapps_call:call_id(Call),
     _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_HANGUP),
@@ -724,11 +686,7 @@ connecting('cast', {'register_callback', JObj}, #state{listener_proc=ListenerSrv
     %% cancel agent ringing and do re_req
     erlang:send(self(), {'timeout', 'undefined', ?COLLECT_RESP_MESSAGE}),
     maybe_stop_timer(AgentRef),
-    lists:foreach(fun(Winner) ->
-                          lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
 
     {'next_state', 'connect_req', State#state{connection_timer_ref='undefined'
                                              ,agent_ring_timer_ref='undefined'
@@ -777,11 +735,7 @@ connecting('info', {'timeout', AgentRef, ?AGENT_RING_TIMEOUT_MESSAGE}, #state{ag
     lager:debug("let's try another agent"),
     erlang:send(self(), {'timeout', 'undefined', ?COLLECT_RESP_MESSAGE}),
 
-    lists:foreach(fun(Winner) ->
-                          lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
     {'next_state', 'connect_req', State#state{agent_ring_timer_ref='undefined'
                                              ,member_call_winners='undefined'
                                              }};
@@ -799,11 +753,8 @@ connecting('info', {'timeout', ConnRef, ?CONNECTION_TIMEOUT_MESSAGE}, #state{lis
                                                                             }=State) ->
     lager:debug("connection timeout occurred, bounce the caller out of the queue"),
 
-    lists:foreach(fun(Winner) ->
-                          lager:debug("maybe sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          maybe_timeout_winner(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
+    acdc_queue_listener:timeout_member_call(ListenerSrv),
 
     CallId = kapps_call:call_id(Call),
     _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_TIMEOUT),
@@ -914,11 +865,15 @@ maybe_stop_timer(ConnRef) ->
     _ = erlang:cancel_timer(ConnRef),
     'ok'.
 
--spec maybe_timeout_winner(pid(), kz_term:api_object()) -> 'ok'.
-maybe_timeout_winner(Srv, 'undefined') ->
-    acdc_queue_listener:timeout_member_call(Srv);
-maybe_timeout_winner(Srv, Winner) ->
-    acdc_queue_listener:timeout_member_call(Srv, Winner).
+-spec timeout_winners(pid(), kz_json:objects() | 'undefined') -> 'ok'.
+timeout_winners(_, 'undefined') -> 'ok';
+timeout_winners(ListenerSrv, Winners) ->
+    lists:foreach(fun(Winner) ->
+                          lager:debug("timing out agent ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner)
+                                                                 ,kz_json:get_value(<<"Process-ID">>, Winner)
+                                                                 ]),
+                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
+                  end, Winners).
 
 -spec clear_member_call(state()) -> state().
 clear_member_call(#state{connection_timer_ref=ConnRef
