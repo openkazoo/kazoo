@@ -14,6 +14,10 @@
 -export([start_link/3]).
 -export([init/3]).
 
+-ifdef(TEST).
+-export([get_config/1]).
+-endif.
+
 -include("acdc.hrl").
 
 -define(DEFAULT_ANNOUNCEMENTS_MEDIA, [{<<"you_are_at_position">>, <<"queue-you_are_at_position">>}
@@ -45,6 +49,8 @@ init(Manager, Call, Props) ->
     kapps_call:put_callid(Call),
     Config = get_config(Props),
     State = init_state(Manager, Call, Config),
+    %% Keep hold music playing until the first announcement is due.
+    timer:sleep(maps:get(first_position_delay, Config) * ?MILLISECONDS_IN_SECOND),
     stop_hold_music(Call),
     loop(State).
 
@@ -59,11 +65,21 @@ init(Manager, Call, Props) ->
 %%------------------------------------------------------------------------------
 -spec get_config(kz_term:proplist()) -> map().
 get_config(Props) ->
-    #{position_announcements_enabled => props:get_is_true(<<"position_announcements_enabled">>, Props, 'false')
+    PositionEnabled = props:get_is_true(<<"position_announcements_enabled">>, Props, 'false'),
+    #{position_announcements_enabled => PositionEnabled
      ,wait_time_announcements_enabled => props:get_is_true(<<"wait_time_announcements_enabled">>, Props, 'false')
+     ,first_position_delay => first_position_delay(PositionEnabled, Props)
      ,announcements_interval => props:get_integer_value(<<"interval">>, Props, 30)
      ,announcements_media => announcements_media(Props)
      }.
+
+-spec first_position_delay(boolean(), kz_term:proplist()) -> non_neg_integer().
+first_position_delay('false', _) -> 0;
+first_position_delay('true', Props) ->
+    case props:get_integer_value(<<"delay">>, Props, 0) of
+        Seconds when Seconds > 0, Seconds =< 60 -> Seconds;
+        _ -> 0
+    end.
 
 %%------------------------------------------------------------------------------
 %% @doc Get media file configuration from props

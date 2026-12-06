@@ -1,16 +1,18 @@
 ### Features
 
-#### Annoucements
+#### Announcements
 
-audio file played to caller to annouce position in the queue and estimated wait time.
+Set `announcements.delay` to an integer from 0 to 60 to control how many seconds a caller hears hold music before the first position announcement. The default is 0, so the first announcement starts immediately. Later announcements use `interval`. If only wait-time announcements are enabled, the delay has no effect.
 
-add this object to the queue document
-```
-        "announcements": {
-            "wait_time_announcements_enabled": true,
-            "position_announcements_enabled": true,
-            "interval": 30
-        },
+```json
+{
+    "announcements": {
+        "wait_time_announcements_enabled": true,
+        "position_announcements_enabled": true,
+        "interval": 30,
+        "delay": 5
+    }
+}
 ```
 
 #### Queue Strategies
