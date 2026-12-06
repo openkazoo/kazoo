@@ -18,7 +18,7 @@ add this object to the queue document
 `round_robin`
 `ring_all`
 `most_idle`
-`sbrr`
+`skills_based_round_robin`
 
 #### Agent Priorities
 
