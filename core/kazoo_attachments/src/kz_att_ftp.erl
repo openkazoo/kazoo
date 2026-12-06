@@ -97,7 +97,7 @@ send_request(Url, Contents) ->
 send_request(Scheme, Host, Port, UserPass, FullPath, Contents) ->
     {User, Pass} = case kz_http_util:uri_user_pass(UserPass) of
                        {'ok', U, P} -> {U, P};
-                       'error' -> ftp_anonymous_user_pass()
+                       'error' -> kz_http_util:ftp_anonymous_user_pass()
                    end,
     Dir = filename:dirname(FullPath),
     File = filename:basename(FullPath),
@@ -138,11 +138,6 @@ ftp_cmds([Fun|Funs]) ->
         'ok' -> ftp_cmds(Funs);
         Other -> Other
     end.
-
--spec ftp_anonymous_user_pass() -> {string(), string()}.
-ftp_anonymous_user_pass() ->
-    Domain = kz_term:to_list(kz_util:node_hostname()),
-    {"anonymous", "kazoo@" ++ Domain}.
 
 url_fields('undefined', Url) ->
     [{'attachment', [{<<"url">>, Url}]}];

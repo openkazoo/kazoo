@@ -15,6 +15,7 @@
         ,uri/2
         ,uri_parse/1
         ,uri_user_pass/1
+        ,ftp_anonymous_user_pass/0
         ,resolve_uri/2
         ,parse_query_string/1
         ,urlsplit/1
@@ -252,6 +253,16 @@ uri_user_pass(UserInfo) ->
           {'ok', string(), string()} | 'error'.
 uri_user_pass([_|_] = User, [_|_] = Pass) -> {'ok', User, Pass};
 uri_user_pass(_User, _Pass) -> 'error'.
+
+%%------------------------------------------------------------------------------
+%% @doc Credentials for anonymous FTP login: user `anonymous' and an email
+%% address as the password, by convention.
+%% @end
+%%------------------------------------------------------------------------------
+-spec ftp_anonymous_user_pass() -> {string(), string()}.
+ftp_anonymous_user_pass() ->
+    Domain = kz_term:to_list(kz_util:node_hostname()),
+    {"anonymous", "kazoo@" ++ Domain}.
 
 %%------------------------------------------------------------------------------
 %% @doc Converts a single character to its base-16 %-encoded form.
