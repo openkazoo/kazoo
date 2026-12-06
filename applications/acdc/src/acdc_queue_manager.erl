@@ -1169,8 +1169,10 @@ update_sbrrss_with_agent(AgentId, Priority, Skills, 'add', Flag, #strategy_state
                                      end, RRQueue) of
               {'true', RRQueue1} ->
                   lager:info("re-adding agent ~s (prio ~b) to strategy sbrr with skills ~p", [AgentId, -1 * Priority, Skills]),
+                  %% A ready agent can publish new skills without leaving the queue.
+                  SkillMap1 = remove_agent_from_skill_map(AgentId, SkillMap),
                   SS#strategy_state{agents=SBRRSS#{rr_queue := pqueue4:in(AgentId, Priority, RRQueue1)
-                                                  ,skill_map := update_skill_map_with_agent(AgentId, Skills, SkillMap)
+                                                  ,skill_map := update_skill_map_with_agent(AgentId, Skills, SkillMap1)
                                                   }};
               {'false', RRQueue1} ->
                   lager:info("adding agent ~s (prio ~b) to strategy sbrr with skills ~p", [AgentId, -1 * Priority, Skills]),

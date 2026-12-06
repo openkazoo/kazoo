@@ -97,6 +97,34 @@ sbrr_multiple_candidates_test_() ->
     ,?_assertEqual(ExpectCallIdMap, CallIdMap)
     ].
 
+-spec sbrr_skill_change_test() -> 'ok'.
+sbrr_skill_change_test() ->
+    Alice = <<"Alice">>,
+    Bob = <<"Bob">>,
+    Agents = [{Alice, [<<"EN">>, <<"FR">>]}, {Bob, [<<"FR">>]}],
+    Queue = lists:foldl(fun add_agent/2, create_state(), Agents),
+    Calls = [{<<"bilingual">>, [<<"EN">>, <<"FR">>]}, {<<"french">>, [<<"FR">>]}],
+    Waiting = lists:foldl(fun add_call/2, Queue, Calls),
+    ?assertEqual(#{<<"bilingual">> => Alice, <<"french">> => Bob}, call_assignments(Waiting)),
+
+    Updated = add_agent({Alice, [<<"EN">>, <<"ES">>]}, Waiting),
+    ?assertEqual(#{<<"french">> => Bob}, call_assignments(Updated)),
+    Next = add_call({<<"english-spanish">>, [<<"EN">>, <<"ES">>]}, Updated),
+    ?assertEqual(#{<<"english-spanish">> => Alice, <<"french">> => Bob}, call_assignments(Next)).
+
+-spec sbrr_clear_skills_test() -> 'ok'.
+sbrr_clear_skills_test() ->
+    Alice = <<"Alice">>,
+    Queue = add_agent({Alice, [<<"FR">>]}, create_state()),
+    Waiting = add_call({<<"french">>, [<<"FR">>]}, Queue),
+    ?assertEqual(#{<<"french">> => Alice}, call_assignments(Waiting)),
+
+    Updated = add_agent({Alice, []}, Waiting),
+    ?assertEqual(#{}, call_assignments(Updated)),
+    ?assertEqual(#{<<"general">> => Alice}, call_assignments(add_call({<<"general">>, []}, Updated))).
+
+call_assignments(#state{strategy_state=#strategy_state{agents=#{call_id_map := Calls}}}) -> Calls.
+
 %%--------------------------------------------------------------------
 %% @public
 %% @doc
