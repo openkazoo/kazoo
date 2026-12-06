@@ -198,69 +198,63 @@ resolve_uri_path_test_() ->
 %% Regression: uri_string:parse omits the port (and returns an empty path) when
 %% the URL doesn't spell them out, which used to crash uri_parse with a badmatch.
 uri_parse_test_() ->
-    [?_assertEqual({'ok', "https", "auth.example.com", 443, "/"}
+    [?_assertEqual({'ok', {'https', "", "auth.example.com", 443, "/", ""}}
                   ,kz_http_util:uri_parse("https://auth.example.com")
                   )
-    ,?_assertEqual({'ok', "http", "example.com", 80, "/"}
+    ,?_assertEqual({'ok', {'http', "", "example.com", 80, "/", ""}}
                   ,kz_http_util:uri_parse("http://example.com")
                   )
-    ,?_assertEqual({'ok', "https", "auth.example.com", 443, "/oauth2/v1/userinfo"}
+    ,?_assertEqual({'ok', {'https', "", "auth.example.com", 443, "/oauth2/v1/userinfo", ""}}
                   ,kz_http_util:uri_parse("https://auth.example.com/oauth2/v1/userinfo")
                   )
-    ,?_assertEqual({'ok', "https", "idp.example.com", 8443, "/"}
+    ,?_assertEqual({'ok', {'https', "", "idp.example.com", 8443, "/", ""}}
                   ,kz_http_util:uri_parse("https://idp.example.com:8443")
                   )
-    ,?_assertEqual({'ok', "http", "idp.example.com", 8080, "/realms/x/userinfo"}
+    ,?_assertEqual({'ok', {'http', "", "idp.example.com", 8080, "/realms/x/userinfo", ""}}
                   ,kz_http_util:uri_parse("http://idp.example.com:8080/realms/x/userinfo")
                   )
-    ,?_assertEqual({'ok', <<"https">>, <<"auth.example.com">>, 443, <<"/">>}
+    ,?_assertEqual({'ok', {'https', <<>>, <<"auth.example.com">>, 443, <<"/">>, <<>>}}
                   ,kz_http_util:uri_parse(<<"https://auth.example.com">>)
                   )
-    ,?_assertEqual({'ok', <<"https">>, <<"auth.example.com">>, 443, <<"/oauth2">>}
-                  ,kz_http_util:uri_parse(<<"https://auth.example.com/oauth2">>)
+    ,?_assertEqual({'ok', {'https', <<"u:p">>, <<"auth.example.com">>, 443, <<"/oauth2">>, <<"a=1">>}}
+                  ,kz_http_util:uri_parse(<<"https://u:p@auth.example.com/oauth2?a=1">>)
                   )
-    ,?_assertEqual({'ok', "HTTPS", "auth.example.com", 443, "/"}
+    ,?_assertEqual({'ok', {'https', "", "auth.example.com", 443, "/", ""}}
                   ,kz_http_util:uri_parse("HTTPS://auth.example.com")
                   )
-    ,?_assertEqual({'ok', "https", "auth.example.com", 443, "/"}
+    ,?_assertEqual({'ok', {'https', "", "auth.example.com", 443, "/", ""}}
                   ,kz_http_util:uri_parse("https://auth.example.com:")
                   )
-    ,?_assertEqual({'ok', "ws", "example.com", 'undefined', "/"}
-                  ,kz_http_util:uri_parse("ws://example.com")
-                  )
-    ,?_assertEqual({'ok', "ftps", "ftp.example.com", 21, "/"}
-                  ,kz_http_util:uri_parse("ftps://ftp.example.com")
-                  )
-    ].
-
-parse_ftp_url_test_() ->
-    [?_assertEqual({'ok', {'ftp', "", "ftp.example.com", 21, "/", ""}}
-                  ,kz_http_util:parse_ftp_url("ftp://ftp.example.com")
+    ,?_assertEqual({'ok', {'ftp', "", "ftp.example.com", 21, "/", ""}}
+                  ,kz_http_util:uri_parse("ftp://ftp.example.com")
                   )
     ,?_assertEqual({'ok', {'ftps', "user:pass", "ftp.example.com", 21, "/recordings", ""}}
-                  ,kz_http_util:parse_ftp_url("ftps://user:pass@ftp.example.com/recordings")
+                  ,kz_http_util:uri_parse("ftps://user:pass@ftp.example.com/recordings")
                   )
-    ,?_assertEqual({'ok', {'ftp', "user:pass", "10.0.0.1", 2121, "/a/b.mp3", "?x=1"}}
-                  ,kz_http_util:parse_ftp_url("FTP://user:pass@10.0.0.1:2121/a/b.mp3?x=1")
+    ,?_assertEqual({'ok', {'ftp', "user:pass", "10.0.0.1", 2121, "/a/b.mp3", "x=1"}}
+                  ,kz_http_util:uri_parse("FTP://user:pass@10.0.0.1:2121/a/b.mp3?x=1")
                   )
     ,?_assertEqual({'ok', {'ftp', "", "ftp.example.com", 21, "/a", ""}}
-                  ,kz_http_util:parse_ftp_url("ftp://ftp.example.com:/a")
+                  ,kz_http_util:uri_parse("ftp://ftp.example.com:/a")
                   )
-    ,?_assertMatch({'error', _}, kz_http_util:parse_ftp_url("https://example.com/a"))
-    ,?_assertMatch({'error', _}, kz_http_util:parse_ftp_url("ftp:///no-host"))
-    ,?_assertMatch({'error', _}, kz_http_util:parse_ftp_url("ftp://exa mple.com/a"))
     ,?_assertEqual({'ok', {'ftp', "", "::1", 21, "/a", ""}}
-                  ,kz_http_util:parse_ftp_url("ftp://[::1]/a")
+                  ,kz_http_util:uri_parse("ftp://[::1]/a")
                   )
+    ,?_assertEqual({'error', {'not_supported_scheme', "ws"}}
+                  ,kz_http_util:uri_parse("ws://example.com")
+                  )
+    ,?_assertMatch({'error', _}, kz_http_util:uri_parse("ftp:///no-host"))
+    ,?_assertMatch({'error', _}, kz_http_util:uri_parse("ftp://exa mple.com/a"))
+    ,?_assertMatch({'error', _}, kz_http_util:uri_parse("/relative/path"))
     ].
 
-ftp_user_pass_test_() ->
-    [?_assertEqual({'ok', "user", "pass"}, kz_http_util:ftp_user_pass("user:pass"))
-    ,?_assertEqual({'ok', "user", "p@ss:w/rd"}, kz_http_util:ftp_user_pass("user:p%40ss%3Aw%2Frd"))
-    ,?_assertEqual({'ok', "user", "pa:ss"}, kz_http_util:ftp_user_pass("user:pa:ss"))
-    ,?_assertEqual('error', kz_http_util:ftp_user_pass(""))
-    ,?_assertEqual('error', kz_http_util:ftp_user_pass("user"))
-    ,?_assertEqual('error', kz_http_util:ftp_user_pass("user:"))
-    ,?_assertEqual('error', kz_http_util:ftp_user_pass(":pass"))
-    ,?_assertEqual('error', kz_http_util:ftp_user_pass("user:p%zzss"))
+uri_user_pass_test_() ->
+    [?_assertEqual({'ok', "user", "pass"}, kz_http_util:uri_user_pass("user:pass"))
+    ,?_assertEqual({'ok', "user", "p@ss:w/rd"}, kz_http_util:uri_user_pass("user:p%40ss%3Aw%2Frd"))
+    ,?_assertEqual({'ok', "user", "pa:ss"}, kz_http_util:uri_user_pass("user:pa:ss"))
+    ,?_assertEqual('error', kz_http_util:uri_user_pass(""))
+    ,?_assertEqual('error', kz_http_util:uri_user_pass("user"))
+    ,?_assertEqual('error', kz_http_util:uri_user_pass("user:"))
+    ,?_assertEqual('error', kz_http_util:uri_user_pass(":pass"))
+    ,?_assertEqual('error', kz_http_util:uri_user_pass("user:p%zzss"))
     ].

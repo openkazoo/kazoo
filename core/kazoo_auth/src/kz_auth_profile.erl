@@ -96,7 +96,7 @@ maybe_load_profile(#{auth_provider := #{profile_url := _ProfileURL} = Provider
               ],
     URL = kz_term:to_list(profile_url(Token)),
     Verb = profile_access_verb(Provider),
-    {'ok', _Scheme, Host, _Port, _Path} = kz_http_util:uri_parse(URL),
+    {'ok', {_, _, Host, _, _, _}} = kz_http_util:uri_parse(URL),
     Headers = [{<<"host">>, Host}
                | profile_authorization_headers(Token, AccessToken)
               ],

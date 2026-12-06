@@ -14,8 +14,7 @@
         ,urlencode/1, urlencode/2
         ,uri/2
         ,uri_parse/1
-        ,parse_ftp_url/1
-        ,ftp_user_pass/1
+        ,uri_user_pass/1
         ,resolve_uri/2
         ,parse_query_string/1
         ,urlsplit/1
@@ -47,7 +46,8 @@
              ,resource_path/0
              ,querystring/0
              ,fragment/0
-             ,ftp_url/0
+             ,uri/0
+             ,uri_scheme/0
              ]).
 
 -define(INVALID_HOSTS, kapps_config:get(?APP_NAME
@@ -171,87 +171,87 @@ urlencode_plus(<<C, R/binary>>, Acc) ->
             urlencode_plus(R, <<Acc/binary, "%", SafeChar/binary>>)
     end.
 
--spec uri_parse(uri_string:uri_string()) ->
-          {'ok', uri_string:uri_string(), uri_string:uri_string(), inet:port_number() | 'undefined', uri_string:uri_string()}.
+%%------------------------------------------------------------------------------
+%% @doc Parse a URL into the tuple `http_uri:parse/1' returned before OTP 24:
+%% `{ok, {Scheme, UserInfo, Host, Port, Path, Query}}', with the port defaulted
+%% from the scheme and the path to `/'. Unlike `http_uri', Query has no
+%% leading `?'. Strings in, strings out; binaries in, binaries out.
+%% `ftps' defaults to 21: `kz_att_ftp' connects with explicit TLS
+%% (AUTH TLS on the control port), not implicit TLS on 990.
+%% @end
+%%------------------------------------------------------------------------------
+-spec uri_parse(uri_string:uri_string()) -> {'ok', uri()} | {'error', any()}.
 uri_parse(URL) ->
-    #{'scheme' := Scheme, 'host' := Host} = Map = uri_string:parse(URL),
-    Port = uri_port(maps:get('port', Map, 'undefined'), Scheme),
-    Path = default_path(maps:get('path', Map, "")),
-    {'ok', Scheme, Host, Port, Path}.
+    case uri_string:parse(URL) of
+        #{'scheme' := Scheme, 'host' := Host} = Map when Host =/= "", Host =/= <<>> ->
+            uri_parse(uri_scheme(Scheme), Scheme, Map);
+        {'error', Reason, Term} ->
+            {'error', {Reason, Term}};
+        _ -> {'error', 'no_host'}
+    end.
 
--spec uri_port(inet:port_number() | 'undefined', uri_string:uri_string()) -> inet:port_number() | 'undefined'.
-uri_port('undefined', Scheme) ->
-    default_port(string:lowercase(Scheme));
+-spec uri_parse(uri_scheme() | 'undefined', uri_string:uri_string(), map()) ->
+          {'ok', uri()} | {'error', any()}.
+uri_parse('undefined', Scheme, _Map) ->
+    {'error', {'not_supported_scheme', Scheme}};
+uri_parse(Scheme, _, #{'host' := Host} = Map) ->
+    Empty = empty_like(Host),
+    {'ok', {Scheme
+           ,maps:get('userinfo', Map, Empty)
+           ,Host
+           ,uri_port(maps:get('port', Map, 'undefined'), Scheme)
+           ,default_path(maps:get('path', Map, Empty))
+           ,maps:get('query', Map, Empty)
+           }}.
+
+-spec uri_scheme(uri_string:uri_string()) -> uri_scheme() | 'undefined'.
+uri_scheme(Scheme) ->
+    case kz_term:to_list(string:lowercase(Scheme)) of
+        "http" -> 'http';
+        "https" -> 'https';
+        "ftp" -> 'ftp';
+        "ftps" -> 'ftps';
+        _ -> 'undefined'
+    end.
+
+%% uri_string returns `port => undefined' for an empty port (`host:').
+-spec uri_port(inet:port_number() | 'undefined', uri_scheme()) -> inet:port_number().
+uri_port('undefined', Scheme) -> default_port(Scheme);
 uri_port(Port, _Scheme) -> Port.
 
--spec default_port(uri_string:uri_string()) -> inet:port_number() | 'undefined'.
-default_port(Scheme) when Scheme =:= "https"; Scheme =:= <<"https">> -> ?HTTPS_DEFAULT_PORT;
-default_port(Scheme) when Scheme =:= "http"; Scheme =:= <<"http">> -> ?HTTP_DEFAULT_PORT;
-default_port(Scheme) when Scheme =:= "ftp"; Scheme =:= <<"ftp">> -> ?FTP_DEFAULT_PORT;
-default_port(Scheme) when Scheme =:= "ftps"; Scheme =:= <<"ftps">> -> ?FTP_DEFAULT_PORT;
-default_port(_) -> 'undefined'.
+-spec default_port(uri_scheme()) -> inet:port_number().
+default_port('http') -> ?HTTP_DEFAULT_PORT;
+default_port('https') -> ?HTTPS_DEFAULT_PORT;
+default_port('ftp') -> ?FTP_DEFAULT_PORT;
+default_port('ftps') -> ?FTP_DEFAULT_PORT.
 
 -spec default_path(uri_string:uri_string()) -> uri_string:uri_string().
 default_path("") -> "/";
 default_path(<<>>) -> <<"/">>;
 default_path(Path) -> Path.
 
-%%------------------------------------------------------------------------------
-%% @doc Parse an `ftp://' or `ftps://' URL into the tuple `http_uri:parse/1'
-%% used to return, defaulting the port to 21 and the path to `/'.
-%% `ftps' defaults to 21 too: `kz_att_ftp' connects with explicit TLS
-%% (AUTH TLS on the control port), not implicit TLS on 990.
-%% @end
-%%------------------------------------------------------------------------------
--spec parse_ftp_url(string()) -> {'ok', ftp_url()} | {'error', any()}.
-parse_ftp_url(URL) ->
-    case uri_string:parse(URL) of
-        #{'scheme' := Scheme, 'host' := [_|_] = Host} = Map ->
-            parse_ftp_url(ftp_scheme(string:lowercase(Scheme)), Host, Map);
-        {'error', Reason, Term} ->
-            {'error', {Reason, Term}};
-        _ -> {'error', 'invalid_ftp_url'}
-    end.
-
--spec parse_ftp_url('ftp' | 'ftps' | 'undefined', string(), map()) -> {'ok', ftp_url()} | {'error', any()}.
-parse_ftp_url('undefined', _Host, _Map) ->
-    {'error', 'invalid_ftp_url'};
-parse_ftp_url(Scheme, Host, Map) ->
-    {'ok', {Scheme
-           ,maps:get('userinfo', Map, "")
-           ,Host
-           ,uri_port(maps:get('port', Map, 'undefined'), maps:get('scheme', Map))
-           ,default_path(maps:get('path', Map, ""))
-           ,ftp_query(maps:get('query', Map, ""))
-           }}.
-
--spec ftp_scheme(string()) -> 'ftp' | 'ftps' | 'undefined'.
-ftp_scheme("ftp") -> 'ftp';
-ftp_scheme("ftps") -> 'ftps';
-ftp_scheme(_) -> 'undefined'.
-
--spec ftp_query(string()) -> string().
-ftp_query("") -> "";
-ftp_query(Query) -> [$? | Query].
+-spec empty_like(uri_string:uri_string()) -> uri_string:uri_string().
+empty_like(<<_/binary>>) -> <<>>;
+empty_like(_) -> "".
 
 %%------------------------------------------------------------------------------
-%% @doc Split the userinfo of an FTP URL into a percent-decoded user and
+%% @doc Split the userinfo of a URL into a percent-decoded user and
 %% password, so credentials with reserved characters (`p%40ss' for `p@ss')
 %% can be expressed. Both must be non-empty.
 %% @end
 %%------------------------------------------------------------------------------
--spec ftp_user_pass(string()) -> {'ok', string(), string()} | 'error'.
-ftp_user_pass(UserInfo) ->
+-spec uri_user_pass(string()) -> {'ok', string(), string()} | 'error'.
+uri_user_pass(UserInfo) ->
     case string:split(UserInfo, ":") of
         [[_|_] = User, [_|_] = Pass] ->
-            ftp_user_pass(uri_string:percent_decode(User), uri_string:percent_decode(Pass));
+            uri_user_pass(uri_string:percent_decode(User), uri_string:percent_decode(Pass));
         _ -> 'error'
     end.
 
--spec ftp_user_pass(string() | {'error', atom(), term()}, string() | {'error', atom(), term()}) ->
+-spec uri_user_pass(string() | {'error', atom(), term()}, string() | {'error', atom(), term()}) ->
           {'ok', string(), string()} | 'error'.
-ftp_user_pass([_|_] = User, [_|_] = Pass) -> {'ok', User, Pass};
-ftp_user_pass(_User, _Pass) -> 'error'.
+uri_user_pass([_|_] = User, [_|_] = Pass) -> {'ok', User, Pass};
+uri_user_pass(_User, _Pass) -> 'error'.
 
 %%------------------------------------------------------------------------------
 %% @doc Converts a single character to its base-16 %-encoded form.
@@ -334,7 +334,8 @@ parse_query_string('val', <<C, R/binary>>, KeyAcc, ValAcc, RetAcc) ->
 -type resource_path() :: binary().
 -type querystring() :: iodata().
 -type fragment() :: binary().
--type ftp_url() :: {'ftp' | 'ftps', string(), string(), inet:port_number(), string(), string()}.
+-type uri_scheme() :: 'http' | 'https' | 'ftp' | 'ftps'.
+-type uri() :: {uri_scheme(), uri_string:uri_string(), uri_string:uri_string(), inet:port_number(), uri_string:uri_string(), uri_string:uri_string()}.
 
 -spec location_host(location()) -> binary().
 location_host(<<Host/binary>>) -> Host;

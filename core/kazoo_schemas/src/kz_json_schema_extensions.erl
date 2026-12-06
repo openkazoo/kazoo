@@ -252,12 +252,12 @@ is_valid_ftp_url({'ok',{'ftps', UserPass, Host, _Port, _FullPath, _Query}}) ->
               ]
              );
 is_valid_ftp_url(<<URL/binary>>) ->
-    is_valid_ftp_url(kz_http_util:parse_ftp_url(kz_term:to_list(URL)));
+    is_valid_ftp_url(kz_http_util:uri_parse(kz_term:to_list(URL)));
 is_valid_ftp_url(_URL) ->
     'false'.
 
 is_valid_ftp_userpass(UserPass) ->
-    kz_http_util:ftp_user_pass(UserPass) =/= 'error'.
+    kz_http_util:uri_user_pass(UserPass) =/= 'error'.
 
 -spec is_valid_host(kz_http_util:location()) -> boolean().
 is_valid_host(<<Host/binary>>) ->
