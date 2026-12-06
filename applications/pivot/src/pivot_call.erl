@@ -206,9 +206,6 @@ handle_cast({'request', Uri, Method, Params}
             };
         {'stop', Call2} -> %% added this case in order to grab the call which may have logging KV on it (such as timeout).
             publish_failed(Call2, RequesterQ),
-            {'stop', 'normal', State};
-        _ ->
-            publish_failed(Call, RequesterQ),
             {'stop', 'normal', State}
     end;
 
