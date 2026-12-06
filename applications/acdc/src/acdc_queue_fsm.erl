@@ -50,6 +50,10 @@
 
 -include("acdc.hrl").
 
+-ifdef(TEST).
+-include_lib("eunit/include/eunit.hrl").
+-endif.
+
 -define(SERVER, ?MODULE).
 
 %% How long should we wait for a response to our member_connect_req
@@ -237,7 +241,7 @@ init([WorkerSup, MgrPid, AccountId, QueueId]) ->
            ,connection_timeout = connection_timeout(kz_json:get_integer_value(<<"connection_timeout">>, QueueJObj))
            ,agent_ring_timeout = agent_ring_timeout(kz_json:get_integer_value(<<"agent_ring_timeout">>, QueueJObj))
            ,max_queue_size = kz_json:get_integer_value(<<"max_queue_size">>, QueueJObj)
-           ,ring_simultaneously = kz_json:get_value(<<"ring_simultaneously">>, QueueJObj)
+           ,ring_simultaneously = ring_simultaneously(QueueJObj)
            ,enter_when_empty = kz_json:is_true(<<"enter_when_empty">>, QueueJObj, 'true')
            ,agent_wrapup_time = kz_json:get_integer_value(<<"agent_wrapup_time">>, QueueJObj)
            ,announce = kz_json:get_value(<<"announce">>, QueueJObj)
@@ -904,6 +908,13 @@ start_connection_timer(ConnTimeout) ->
 agent_ring_timeout(N) when is_integer(N), N > 0 -> N;
 agent_ring_timeout(_) -> ?AGENT_RING_TIMEOUT.
 
+-spec ring_simultaneously(kz_json:object()) -> pos_integer().
+ring_simultaneously(QueueJObj) ->
+    case kz_json:get_value(<<"ring_simultaneously">>, QueueJObj) of
+        N when is_integer(N), N > 0 -> N;
+        _ -> 1
+    end.
+
 -spec start_agent_ring_timer(pos_integer()) -> reference().
 start_agent_ring_timer(AgentTimeout) ->
     erlang:start_timer(AgentTimeout * 1600, self(), ?AGENT_RING_TIMEOUT_MESSAGE).
@@ -944,7 +955,7 @@ update_properties(QueueJObj, State) ->
      ,connection_timeout = connection_timeout(kz_json:get_integer_value(<<"connection_timeout">>, QueueJObj))
      ,agent_ring_timeout = agent_ring_timeout(kz_json:get_integer_value(<<"agent_ring_timeout">>, QueueJObj))
      ,max_queue_size = kz_json:get_integer_value(<<"max_queue_size">>, QueueJObj)
-     ,ring_simultaneously = kz_json:get_value(<<"ring_simultaneously">>, QueueJObj)
+     ,ring_simultaneously = ring_simultaneously(QueueJObj)
      ,enter_when_empty = kz_json:is_true(<<"enter_when_empty">>, QueueJObj, 'true')
      ,agent_wrapup_time = kz_json:get_integer_value(<<"agent_wrapup_time">>, QueueJObj)
      ,announce = kz_json:get_value(<<"announce">>, QueueJObj)
@@ -1104,7 +1115,8 @@ maybe_pick_winner(#state{connect_resps=CRs
                         ,notifications=Notifications
                         }=State) ->
     case acdc_queue_manager:pick_winner(Mgr, Call, CRs) of
-        {Winners, Rest} ->
+        {Candidates, Rest} ->
+            {Winners, Remaining} = limit_winners(Candidates, Rest, State#state.ring_simultaneously),
             QueueOpts = [{<<"Ring-Timeout">>, RingTimeout}
                         ,{<<"Wrapup-Timeout">>, AgentWrapup}
                         ,{<<"Caller-Exit-Key">>, CallerExitKey}
@@ -1124,7 +1136,7 @@ maybe_pick_winner(#state{connect_resps=CRs
                                               [NewAgent|Wins] end,
                                       [], Winners),
 
-            {'connecting', State#state{connect_resps=Rest
+            {'connecting', State#state{connect_resps=Remaining
                                       ,connect_wins=ConnectWins
                                       ,collect_ref='undefined'
                                       ,agent_ring_timer_ref=start_agent_ring_timer(RingTimeout)
@@ -1135,6 +1147,11 @@ maybe_pick_winner(#state{connect_resps=CRs
             {_, NextState, State1} = maybe_connect_re_req(Mgr, ListenerSrv, State#state{connect_resps=[]}),
             {NextState, State1}
     end.
+
+-spec limit_winners(kz_json:objects(), kz_json:objects(), pos_integer()) -> {kz_json:objects(), kz_json:objects()}.
+limit_winners(Winners, Rest, Limit) ->
+    {Ring, Deferred} = lists:split(min(Limit, length(Winners)), Winners),
+    {Ring, Deferred ++ Rest}.
 
 -spec have_agents_responded(kz_json:objects(), kz_term:ne_binaries()) -> boolean().
 have_agents_responded(Resps, Agents) ->
@@ -1150,3 +1167,40 @@ callback_details(#state{callback_details={Number, CIDPrepend}}) ->
     kz_json:from_list([{<<"Callback-Number">>, Number}
                       ,{<<"Prepend-CID">>, CIDPrepend}
                       ]).
+
+-ifdef(TEST).
+-spec ring_simultaneously_test_() -> list().
+ring_simultaneously_test_() ->
+    [?_assertEqual(1, ring_simultaneously(kz_json:new()))
+    ,?_assertEqual(1, ring_simultaneously(kz_json:from_list([{<<"ring_simultaneously">>, 0}])))
+    ,?_assertEqual(2, ring_simultaneously(kz_json:from_list([{<<"ring_simultaneously">>, 2}])))
+    ].
+
+-spec ring_one_agent_test() -> 'ok'.
+ring_one_agent_test() ->
+    A = kz_json:from_list([{<<"Process-ID">>, <<"a">>}]),
+    B = kz_json:from_list([{<<"Process-ID">>, <<"b">>}]),
+    C = kz_json:from_list([{<<"Process-ID">>, <<"c">>}]),
+    Win = kz_json:set_value(<<"Agent-Process-IDs">>, [<<"a">>], A),
+    meck:expect(acdc_queue_manager, pick_winner, 3, {[A, B], [C]}),
+    meck:expect(acdc_queue_listener, member_connect_win, 3, ok),
+    try
+        {connecting, Next} = maybe_pick_winner(#state{listener_proc=self(), ring_simultaneously=1}),
+        maybe_stop_timer(Next#state.agent_ring_timer_ref),
+        ?assertEqual([A], Next#state.member_call_winners),
+        ?assertEqual([B, C], Next#state.connect_resps),
+        ?assertEqual([Win], Next#state.connect_wins),
+        ?assert(meck:called(acdc_queue_listener, member_connect_win, [self(), Win, '_'])),
+        ?assertEqual(1, meck:num_calls(acdc_queue_listener, member_connect_win, 3))
+    after
+        meck:unload([acdc_queue_manager, acdc_queue_listener])
+    end.
+
+-spec ring_all_available_agents_test_() -> list().
+ring_all_available_agents_test_() ->
+    A = kz_json:from_list([{<<"Process-ID">>, <<"a">>}]),
+    B = kz_json:from_list([{<<"Process-ID">>, <<"b">>}]),
+    [?_assertEqual({[A, B], []}, limit_winners([A, B], [], 2))
+    ,?_assertEqual({[A, B], []}, limit_winners([A, B], [], 5))
+    ].
+-endif.
