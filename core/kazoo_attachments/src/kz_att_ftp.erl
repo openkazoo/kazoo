@@ -127,13 +127,8 @@ get_options('ftp', _Host, Port) ->
     [{'port', Port}];
 get_options('ftps', Host, Port) ->
     [{'port', Port}
-    ,{'tls', tls_options(Host)}
+    ,{'tls', kz_http:default_ssl_options(Host)}
     ].
-
-%% ftp upgrades an already-open socket, so ssl can't infer the SNI hostname.
--spec tls_options(string()) -> kz_term:proplist().
-tls_options(Host) ->
-    [{'server_name_indication', Host} | kz_http:default_ssl_options()].
 
 -spec ftp_cmds(list()) -> 'ok' | {'error', any()}.
 ftp_cmds([]) -> 'ok';

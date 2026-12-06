@@ -16,7 +16,7 @@
         ,patch/1, patch/2, patch/3, patch/4
         ,put/1, put/2, put/3, put/4
         ,delete/1, delete/2, delete/3, delete/4
-        ,default_ssl_options/0
+        ,default_ssl_options/0, default_ssl_options/1
         ]).
 
 -include("kz_web.hrl").
@@ -90,6 +90,16 @@ default_ssl_options() ->
             lager:error("failed to load OS CA certificates: ~p", [Reason]),
             [{'verify', 'verify_peer'}]
     end.
+
+%%------------------------------------------------------------------------------
+%% @doc `default_ssl_options/0' plus SNI for `Host', for TLS connections that
+%% upgrade an already-open socket (e.g. FTPS), where ssl can't infer the
+%% hostname.
+%% @end
+%%------------------------------------------------------------------------------
+-spec default_ssl_options(string()) -> kz_term:proplist().
+default_ssl_options(Host) ->
+    [{'server_name_indication', Host} | default_ssl_options()].
 
 %%------------------------------------------------------------------------------
 %% @doc Send synchronous request.
