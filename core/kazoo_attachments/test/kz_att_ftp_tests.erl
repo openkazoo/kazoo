@@ -16,8 +16,6 @@ get_options_test_() ->
     TLS = props:get_value('tls', FTPS),
     [?_assertEqual([{'port', 2121}], kz_att_ftp:get_options('ftp', "ftp.example.com", 2121))
     ,?_assertEqual(21, props:get_value('port', FTPS))
-    ,?_assertEqual('verify_peer', props:get_value('verify', TLS))
     ,?_assertEqual("ftp.example.com", props:get_value('server_name_indication', TLS))
-    ,?_assert(props:is_defined('cacerts', TLS))
-    ,?_assert(props:is_defined('customize_hostname_check', TLS))
+    ,?_assertEqual(kz_http:default_ssl_options(), props:delete('server_name_indication', TLS))
     ].

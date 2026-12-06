@@ -228,6 +228,9 @@ uri_parse_test_() ->
     ,?_assertEqual({'ok', "ws", "example.com", 'undefined', "/"}
                   ,kz_http_util:uri_parse("ws://example.com")
                   )
+    ,?_assertEqual({'ok', "ftps", "ftp.example.com", 21, "/"}
+                  ,kz_http_util:uri_parse("ftps://ftp.example.com")
+                  )
     ].
 
 parse_ftp_url_test_() ->

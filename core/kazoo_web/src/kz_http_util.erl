@@ -50,8 +50,6 @@
              ,ftp_url/0
              ]).
 
--define(FTP_DEFAULT_PORT, 21).
-
 -define(INVALID_HOSTS, kapps_config:get(?APP_NAME
                                        ,[<<"client">>, <<"blacklist">>, <<"hosts">>]
                                        ,[<<"localhost">>]
@@ -75,6 +73,7 @@
 
 -define(HTTP_DEFAULT_PORT, 80).
 -define(HTTPS_DEFAULT_PORT, 443).
+-define(FTP_DEFAULT_PORT, 21).
 
 -spec urldecode(kz_term:text()) -> kz_term:text().
 urldecode(URL) -> urldecode(URL, 'legacy').
@@ -188,6 +187,8 @@ uri_port(Port, _Scheme) -> Port.
 -spec default_port(uri_string:uri_string()) -> inet:port_number() | 'undefined'.
 default_port(Scheme) when Scheme =:= "https"; Scheme =:= <<"https">> -> ?HTTPS_DEFAULT_PORT;
 default_port(Scheme) when Scheme =:= "http"; Scheme =:= <<"http">> -> ?HTTP_DEFAULT_PORT;
+default_port(Scheme) when Scheme =:= "ftp"; Scheme =:= <<"ftp">> -> ?FTP_DEFAULT_PORT;
+default_port(Scheme) when Scheme =:= "ftps"; Scheme =:= <<"ftps">> -> ?FTP_DEFAULT_PORT;
 default_port(_) -> 'undefined'.
 
 -spec default_path(uri_string:uri_string()) -> uri_string:uri_string().
@@ -219,8 +220,8 @@ parse_ftp_url(Scheme, Host, Map) ->
     {'ok', {Scheme
            ,maps:get('userinfo', Map, "")
            ,Host
-           ,ftp_port(maps:get('port', Map, 'undefined'))
-           ,ftp_path(maps:get('path', Map, ""))
+           ,uri_port(maps:get('port', Map, 'undefined'), maps:get('scheme', Map))
+           ,default_path(maps:get('path', Map, ""))
            ,ftp_query(maps:get('query', Map, ""))
            }}.
 
@@ -228,14 +229,6 @@ parse_ftp_url(Scheme, Host, Map) ->
 ftp_scheme("ftp") -> 'ftp';
 ftp_scheme("ftps") -> 'ftps';
 ftp_scheme(_) -> 'undefined'.
-
--spec ftp_port(inet:port_number() | 'undefined') -> inet:port_number().
-ftp_port('undefined') -> ?FTP_DEFAULT_PORT;
-ftp_port(Port) -> Port.
-
--spec ftp_path(string()) -> string().
-ftp_path("") -> "/";
-ftp_path(Path) -> Path.
 
 -spec ftp_query(string()) -> string().
 ftp_query("") -> "";

@@ -130,16 +130,10 @@ get_options('ftps', Host, Port) ->
     ,{'tls', tls_options(Host)}
     ].
 
-%% Since OTP 26 ssl verifies peers by default and fails without cacerts.
+%% ftp upgrades an already-open socket, so ssl can't infer the SNI hostname.
 -spec tls_options(string()) -> kz_term:proplist().
 tls_options(Host) ->
-    [{'verify', 'verify_peer'}
-    ,{'cacerts', public_key:cacerts_get()}
-    ,{'server_name_indication', Host}
-    ,{'customize_hostname_check'
-     ,[{'match_fun', public_key:pkix_verify_hostname_match_fun('https')}]
-     }
-    ].
+    [{'server_name_indication', Host} | kz_http:default_ssl_options()].
 
 -spec ftp_cmds(list()) -> 'ok' | {'error', any()}.
 ftp_cmds([]) -> 'ok';
