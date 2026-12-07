@@ -12,7 +12,7 @@ Record the caller's audio stream
 
 Key | Description | Type | Default | Required | Support Level
 --- | ----------- | ---- | ------- | -------- | -------------
-`format` | What format to store the recording on disk | `string('mp3' | 'wav')` |   | `false` |  
+`format` | What format to store the recording on disk | `string('mp3' | 'opus' | 'wav')` |   | `false` |
 `method` | What HTTP method to use when sending the recording | `string('put' | 'post')` | `put` | `false` |  
 `skip_module` | When set to true this callflow action is skipped, advancing to the wildcard branch (if any) | `boolean()` |   | `false` |  
 `time_limit` | Time limit, in seconds, for the recording | `integer()` | `3600` | `false` |  

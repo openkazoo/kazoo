@@ -4,6 +4,8 @@
 
 The `record_call` callflow enables you to record the audio of the call (typically between two or more callers).
 
+Set `data.format` to `opus` to record calls as opus (note: FreeSWICH must have `mod_opusfile` loaded).
+
 #### Schema
 
 Validator for the Record Call callflow action
@@ -13,7 +15,7 @@ Validator for the Record Call callflow action
 Key | Description | Type | Default | Required | Support Level
 --- | ----------- | ---- | ------- | -------- | -------------
 `action` | Whether to start or stop the recording | `string('start' | 'stop')` | `start` | `true` |  
-`format` | What format to store the recording on disk | `string('mp3' | 'wav')` |   | `false` |  
+`format` | What format to store the recording on disk | `string('mp3' | 'opus' | 'wav')` |   | `false` |
 `label` | Label to include in the origin of call recording | `string()` |   | `false` |  
 `media_name` | the name of media | `string()` |   | `false` |  
 `method` | HTTP verb to use when sending the recording to the supplied URL | `string('put' | 'post')` | `put` | `false` |  

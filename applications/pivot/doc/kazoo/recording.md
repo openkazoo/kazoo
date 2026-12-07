@@ -18,7 +18,7 @@ Recording the caller (or caller and callee in a bridged-call scenario) is straig
 }
 ```
 
-This will start the call recording, limiting it to 1200 seconds, and will encode the audio into an MP3 file (alternatively, you can use "wav"). The `url` is where the resulting file will be sent via an HTTP PUT request. It is then up to the receiving server to properly handle the request and store the file for later use.
+This will start the call recording, limiting it to 1200 seconds, and will encode the audio into an MP3 file (you can also use `wav` or `opus`). The `url` is where the resulting file will be sent via an HTTP PUT request. It is then up to the receiving server to properly handle the request and store the file for later use.
 
 Note: `time_limit` is constrained by the `system_config/media` doc's `max_recording_time_limit` entry (default is 10800 seconds). If your recordings are not long enough, that is the setting that needs increasing.
 
