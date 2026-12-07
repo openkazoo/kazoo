@@ -11,7 +11,7 @@ Start a call recording
 Key | Description | Type | Default | Required
 --- | ----------- | ---- | ------- | --------
 `action` | Whether to start/stop the recording | `string('start' | 'stop' | 'toggle')` | `toggle` | `false`
-`format` | What format to store the recording | `string('mp3' | 'wav')` |   | `false`
+`format` | What format to store the recording | `string('mp3' | 'opus' | 'wav')` |   | `false`
 `label` | Add a custom label to the recording | `string()` |   | `false`
 `media_name` | Name of the recording file | `string()` |   | `false`
 `method` | HTTP method if using an HTTP destination | `string('put' | 'post')` |   | `false`

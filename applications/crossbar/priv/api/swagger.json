@@ -1094,6 +1094,7 @@
                     "description": "What format to store the recording on disk",
                     "enum": [
                         "mp3",
+                        "opus",
                         "wav"
                     ],
                     "type": "string"
@@ -3400,6 +3401,7 @@
                     "description": "What format to store the recording on disk",
                     "enum": [
                         "mp3",
+                        "opus",
                         "wav"
                     ],
                     "type": "string"
@@ -3477,6 +3479,7 @@
                     "description": "What format to store the recording on disk",
                     "enum": [
                         "mp3",
+                        "opus",
                         "wav"
                     ],
                     "type": "string"
@@ -26515,6 +26518,7 @@
                     "description": "What format to store the recording",
                     "enum": [
                         "mp3",
+                        "opus",
                         "wav"
                     ],
                     "type": "string"

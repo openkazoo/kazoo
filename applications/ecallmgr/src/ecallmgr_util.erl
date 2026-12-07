@@ -1409,6 +1409,7 @@ recording_extension(MediaName) ->
             kapps_config:get_ne_binary(?APP_NAME, <<"default_recording_extension">>, <<".mp3">>);
         <<".mp3">> = MP3 -> MP3;
         <<".mp4">> = MP4 -> MP4;
+        <<".opus">> = Opus -> Opus;
         <<".wav">> = WAV -> WAV;
         _ ->
             kapps_config:get_ne_binary(?APP_NAME, <<"default_recording_extension">>, <<".mp3">>)

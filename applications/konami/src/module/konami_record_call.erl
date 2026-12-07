@@ -4,7 +4,7 @@
 %%% "data":{
 %%%   "action":["start","stop"] // one of these
 %%%   ,"time_limit":600 // in seconds, how long to record the call
-%%%   ,"format":["mp3","wav"] // what format to store the recording in
+%%%   ,"format":["mp3","opus","wav"] // what format to store the recording in
 %%%   ,"url":"http://server.com/path/to/dump/file" // what URL to PUT the file to
 %%% }
 %%%
@@ -108,7 +108,7 @@ number_builder_time_limit(NumberJObj, Action) ->
 
 -spec number_builder_format(kz_json:object(), kz_term:ne_binary(), pos_integer()) -> kz_json:object().
 number_builder_format(NumberJObj, Action, TimeLimit) ->
-    {'ok', [Format]} = io:fread("What format would you like the recording? ('wav' or 'mp3'): ", "~3s"),
+    {'ok', [Format]} = io:fread("What format would you like the recording? ('mp3', 'opus' or 'wav'): ", "~s"),
     number_builder_url(NumberJObj, Action, TimeLimit, kz_term:to_binary(Format)).
 
 -spec number_builder_url(kz_json:object(), kz_term:ne_binary(), pos_integer(), kz_term:ne_binary()) -> kz_json:object().

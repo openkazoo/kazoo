@@ -7,7 +7,7 @@
 %%% "data":{
 %%%   "action":["start","stop"] // one of these
 %%%   ,"time_limit":600 // in seconds, how long to record the call
-%%%   ,"format":["mp3","wav"] // what format to store the recording in
+%%%   ,"format":["mp3","opus","wav"] // what format to store the recording in
 %%%   ,"url":"http://server.com/path/to/dump/file" // what URL to PUT the file to
 %%%   ,"record_on_answer": boolean() // whether to delay the start of the recording
 %%% }
@@ -475,6 +475,7 @@ get_timelimit(Data) ->
 get_format('undefined') -> kz_media_config:call_recording_extension();
 get_format(<<"mp3">> = MP3) -> MP3;
 get_format(<<"mp4">> = MP4) -> MP4;
+get_format(<<"opus">> = Opus) -> Opus;
 get_format(<<"wav">> = WAV) -> WAV;
 get_format(_) -> get_format('undefined').
 

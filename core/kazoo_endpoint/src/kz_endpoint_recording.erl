@@ -223,6 +223,7 @@ get_timelimit(_TL, Max) -> Max.
 get_format('undefined') -> kz_media_config:call_recording_extension();
 get_format(<<"mp3">> = MP3) -> MP3;
 get_format(<<"mp4">> = MP4) -> MP4;
+get_format(<<"opus">> = Opus) -> Opus;
 get_format(<<"wav">> = WAV) -> WAV;
 get_format(_) -> get_format('undefined').
 
