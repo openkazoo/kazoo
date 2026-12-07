@@ -323,7 +323,7 @@ request(Verb, URL, Body, #{token := #{authorization := Authorization}}) ->
     Options = [{'headers_as_is', 'true'}
               ,{'ssl', [{'versions', ['tlsv1.2']} | kz_http:default_ssl_options()]}
               ],
-    {'ok', _Scheme, Host, _Port, _Path} = kz_http_util:uri_parse(URL),
+    {'ok', {_, _, Host, _, _, _}} = kz_http_util:uri_parse(URL),
     Headers = [{<<"host">>, Host}
               ,{<<"Content-Type">>, <<"application/json">>}
               ,{"Authorization", kz_term:to_list(Authorization)}
