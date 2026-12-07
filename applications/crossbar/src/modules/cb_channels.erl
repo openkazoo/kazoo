@@ -495,10 +495,10 @@ maybe_hold(Context, CallId) ->
     MOHB = cb_context:req_value(Context, <<"moh_bleg">>, MOH),
     %% WARNING: Instead of using the unhold key for API hold, use the unhold
     %% command via the API, so that an unhold event can be generated.
-    %% We set the default unhold key to something unlikely to be pressed, so
+    %% We set the default unhold key to something invalid, so
     %% that the call won't be unheld with DTMF unless it is explicitly
     %% desired and specified.
-    Unholdkey = cb_context:req_value(Context, <<"unhold_key">>, <<"*ABCD*">>),
+    Unholdkey = cb_context:req_value(Context, <<"unhold_key">>, <<"X">>),
     Update = cb_context:req_value(Context, <<"update_channel">>, 'true'),
     API = [{<<"Call-ID">>, CallId}
           ,{<<"Action">>, <<"hold">>}
