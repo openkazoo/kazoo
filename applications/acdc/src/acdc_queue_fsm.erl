@@ -48,11 +48,16 @@
         ,code_change/4
         ]).
 
--include("acdc.hrl").
-
 -ifdef(TEST).
--include_lib("eunit/include/eunit.hrl").
+-export([ring_simultaneously/1
+        ,limit_winners/3
+        ,maybe_pick_winner/1
+        ,maybe_stop_timer/1
+        ]).
 -endif.
+
+-include("acdc.hrl").
+-include("acdc_queue_fsm.hrl").
 
 -define(SERVER, ?MODULE).
 
@@ -67,45 +72,6 @@
 %% How long to ring the agent before trying the next agent
 -define(AGENT_RING_TIMEOUT, 5).
 -define(AGENT_RING_TIMEOUT_MESSAGE, 'agent_timer_expired').
-
--record(state, {listener_proc :: pid() | undefined
-               ,manager_proc :: pid()
-               ,connect_wins = [] :: kz_json:objects()
-               ,connect_resps = [] :: kz_json:objects()
-               ,collect_ref :: kz_term:api_reference()
-               ,account_id :: kz_term:ne_binary()
-               ,account_db :: kz_term:ne_binary()
-               ,queue_id :: kz_term:ne_binary()
-
-               ,timer_ref :: kz_term:api_reference() % for tracking timers
-               ,connection_timer_ref :: kz_term:api_reference() % how long can a caller wait in the queue
-               ,agent_ring_timer_ref :: kz_term:api_reference() % how long to ring an agent before moving to the next
-
-               ,member_call :: kapps_call:call()
-               ,member_call_start :: kz_term:api_non_neg_integer()
-               ,member_call_winners :: [kz_term:api_object()] | 'undefined' %% list of who won the call
-
-                                       %% Config options
-               ,name :: kz_term:ne_binary()
-               ,connection_timeout :: pos_integer()
-               ,agent_ring_timeout = 10 :: pos_integer() % how long to ring an agent before giving up
-               ,max_queue_size = 0 :: integer() % restrict the number of the queued callers
-               ,ring_simultaneously = 1 :: integer() % how many agents to try ringing at a time (first one wins)
-               ,enter_when_empty = true :: boolean() % if a queue is agent-less, can the caller enter?
-               ,agent_wrapup_time = 0 :: integer() % forced wrapup time for an agent after a call
-
-               ,announce :: kz_term:ne_binary() % media to play to customer when about to be connected to agent
-
-               ,caller_exit_key :: kz_term:ne_binary() % DTMF a caller can press to leave the queue
-               ,record_caller = 'false' :: boolean() % record the caller
-               ,recording_url :: kz_term:api_binary() %% URL of where to POST recordings
-               ,cdr_url :: kz_term:api_binary() % optional URL to request for extra CDR data
-
-               ,notifications :: kz_term:api_object()
-
-               ,callback_details :: {kz_term:ne_binary(), kz_term:ne_binary()} | 'undefined'
-               }).
--type state() :: #state{}.
 
 -define(WSD_ID, {'file', <<(get('callid'))/binary, "_queue_fsm">>}).
 
@@ -1167,40 +1133,3 @@ callback_details(#state{callback_details={Number, CIDPrepend}}) ->
     kz_json:from_list([{<<"Callback-Number">>, Number}
                       ,{<<"Prepend-CID">>, CIDPrepend}
                       ]).
-
--ifdef(TEST).
--spec ring_simultaneously_test_() -> list().
-ring_simultaneously_test_() ->
-    [?_assertEqual(1, ring_simultaneously(kz_json:new()))
-    ,?_assertEqual(1, ring_simultaneously(kz_json:from_list([{<<"ring_simultaneously">>, 0}])))
-    ,?_assertEqual(2, ring_simultaneously(kz_json:from_list([{<<"ring_simultaneously">>, 2}])))
-    ].
-
--spec ring_one_agent_test() -> 'ok'.
-ring_one_agent_test() ->
-    A = kz_json:from_list([{<<"Process-ID">>, <<"a">>}]),
-    B = kz_json:from_list([{<<"Process-ID">>, <<"b">>}]),
-    C = kz_json:from_list([{<<"Process-ID">>, <<"c">>}]),
-    Win = kz_json:set_value(<<"Agent-Process-IDs">>, [<<"a">>], A),
-    meck:expect(acdc_queue_manager, pick_winner, 3, {[A, B], [C]}),
-    meck:expect(acdc_queue_listener, member_connect_win, 3, ok),
-    try
-        {connecting, Next} = maybe_pick_winner(#state{listener_proc=self(), ring_simultaneously=1}),
-        maybe_stop_timer(Next#state.agent_ring_timer_ref),
-        ?assertEqual([A], Next#state.member_call_winners),
-        ?assertEqual([B, C], Next#state.connect_resps),
-        ?assertEqual([Win], Next#state.connect_wins),
-        ?assert(meck:called(acdc_queue_listener, member_connect_win, [self(), Win, '_'])),
-        ?assertEqual(1, meck:num_calls(acdc_queue_listener, member_connect_win, 3))
-    after
-        meck:unload([acdc_queue_manager, acdc_queue_listener])
-    end.
-
--spec ring_all_available_agents_test_() -> list().
-ring_all_available_agents_test_() ->
-    A = kz_json:from_list([{<<"Process-ID">>, <<"a">>}]),
-    B = kz_json:from_list([{<<"Process-ID">>, <<"b">>}]),
-    [?_assertEqual({[A, B], []}, limit_winners([A, B], [], 2))
-    ,?_assertEqual({[A, B], []}, limit_winners([A, B], [], 5))
-    ].
--endif.
