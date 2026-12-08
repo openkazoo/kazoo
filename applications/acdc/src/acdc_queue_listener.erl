@@ -28,7 +28,7 @@
         ,member_connect_re_req/1
         ,member_connect_win/3
         ,member_connect_satisfied/3
-        ,timeout_member_call/1, timeout_member_call/2
+        ,timeout_member_call/1
         ,timeout_agent/2
         ,exit_member_call/1
         ,exit_member_call_empty/1
@@ -156,11 +156,7 @@ timeout_agent(Srv, RespJObj) ->
 
 -spec timeout_member_call(pid()) -> 'ok'.
 timeout_member_call(Srv) ->
-    timeout_member_call(Srv, 'undefined').
-
--spec timeout_member_call(pid(), kz_term:api_object()) -> 'ok'.
-timeout_member_call(Srv, JObj) ->
-    gen_listener:cast(Srv, {'timeout_member_call', JObj}).
+    gen_listener:cast(Srv, {'timeout_member_call'}).
 
 -spec exit_member_call(pid()) -> 'ok'.
 exit_member_call(Srv) ->
@@ -363,21 +359,19 @@ handle_cast({'timeout_agent', RespJObj}, #state{queue_id=QueueId
     lager:debug("timing out winning agent"),
     send_agent_timeout(RespJObj, Call, QueueId),
     {'noreply', State#state{agent_id='undefined'}, 'hibernate'};
-handle_cast({'timeout_member_call', JObj}, #state{delivery=Delivery
-                                                 ,call=Call
-                                                 ,shared_pid=Pid
-                                                 ,member_call_queue=Q
-                                                 ,account_id=AccountId
-                                                 ,queue_id=QueueId
-                                                 ,my_id=MyId
-                                                 ,agent_id=AgentId
-                                                 }=State) ->
+handle_cast({'timeout_member_call'}, #state{delivery=Delivery
+                                           ,call=Call
+                                           ,shared_pid=Pid
+                                           ,member_call_queue=Q
+                                           ,account_id=AccountId
+                                           ,queue_id=QueueId
+                                           ,my_id=MyId
+                                           ,agent_id=AgentId
+                                           }=State) ->
     lager:warning("member call ~s has timed out, we're done", [kapps_call:call_id(Call)]),
 
     acdc_util:unbind_from_call_events(Call),
     lager:debug("unbound from call events for ~s", [kapps_call:call_id(Call)]),
-
-    maybe_timeout_agent(AgentId, QueueId, Call, JObj),
 
     publish_queue_member_remove(AccountId, QueueId, kapps_call:call_id(Call)),
     acdc_queue_shared:ack(Pid, Delivery),
@@ -556,17 +550,6 @@ code_change(_OldVsn, State, _Extra) ->
 %%%=============================================================================
 %%% Internal functions
 %%%=============================================================================
-
-%%------------------------------------------------------------------------------
-%% @doc
-%% @end
-%%------------------------------------------------------------------------------
--spec maybe_timeout_agent(kz_term:api_object(), kz_term:ne_binary(), kapps_call:call(), kz_term:api_object()) -> 'ok'.
-maybe_timeout_agent('undefined', _QueueId, _Call, _JObj) -> 'ok';
-maybe_timeout_agent(_AgentId, _QueueId, _Call, 'undefined') -> 'ok';
-maybe_timeout_agent(_AgentId, QueueId, Call, JObj) ->
-    lager:warning("timing out winning agent ~s because they should not be able to pick up after the queue ~s timeout", [_AgentId, QueueId]),
-    send_agent_timeout(JObj, Call, QueueId).
 
 -spec send_member_connect_req(kz_term:ne_binary(), kz_term:ne_binary(), kz_term:ne_binary(), kz_term:ne_binary(), kz_term:ne_binary()) -> 'ok'.
 send_member_connect_req(CallId, AccountId, QueueId, MyQ, MyId) ->

@@ -21,11 +21,11 @@ caller_hangs_up() ->
 
 queue_times_out() ->
     [A, B] = ringing_agents(),
-    ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {timeout_member_call, undefined}], expire_call([A, B])).
+    ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {timeout_member_call}], expire_call([A, B])).
 
 no_ringing_agents() ->
-    ?assertEqual([{timeout_member_call, undefined}], expire_call(undefined)),
-    ?assertEqual([{timeout_member_call, undefined}], expire_call([])).
+    ?assertEqual([{timeout_member_call}], expire_call(undefined)),
+    ?assertEqual([{timeout_member_call}], expire_call([])).
 
 expire_call(Winners) ->
     State = ringing_call(Winners),
