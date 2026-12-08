@@ -20,7 +20,7 @@ Set `announcements.delay` to an integer from 0 to 60 to control how many seconds
 `round_robin`
 `ring_all`
 `most_idle`
-`sbrr`
+`skills_based_round_robin`
 
 #### Agent Priorities
 

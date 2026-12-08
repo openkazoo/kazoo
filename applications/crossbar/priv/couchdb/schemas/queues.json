@@ -151,7 +151,9 @@
             "description": "The queue strategy for connecting agents to callers",
             "enum": [
                 "round_robin",
-                "most_idle"
+                "most_idle",
+                "ring_all",
+                "skills_based_round_robin"
             ],
             "type": "string"
         }
