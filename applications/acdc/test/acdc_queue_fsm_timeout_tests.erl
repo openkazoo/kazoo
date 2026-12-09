@@ -9,7 +9,11 @@ end_ringing_call_test_() ->
     {setup
     ,fun() -> meck:new([acdc_stats, webseq], [stub_all]) end
     ,fun(_) -> meck:unload([acdc_stats, webseq]) end
-    ,[fun caller_hangs_up/0, fun queue_times_out/0, fun no_ringing_agents/0]
+    ,[fun caller_hangs_up/0
+     ,fun ignores_hangup_for_another_call/0
+     ,fun queue_times_out/0
+     ,fun no_ringing_agents/0
+     ]
     }.
 
 caller_hangs_up() ->
@@ -18,6 +22,13 @@ caller_hangs_up() ->
     State = ringing_call([A, B]),
     ?assertMatch({next_state, ready, _, hibernate}, acdc_queue_fsm:connecting(cast, {member_hungup, Hangup}, State)),
     ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {cancel_member_call, Hangup}], listener_commands()).
+
+ignores_hangup_for_another_call() ->
+    State = ringing_call(ringing_agents()),
+    Hangup = kz_json:from_list([{<<"Call-ID">>, <<"previous-call">>}]),
+    Result = acdc_queue_fsm:connecting(cast, {member_hungup, Hangup}, State),
+    ?assertEqual([], listener_commands()),
+    ?assertEqual({next_state, connecting, State}, Result).
 
 queue_times_out() ->
     [A, B] = ringing_agents(),

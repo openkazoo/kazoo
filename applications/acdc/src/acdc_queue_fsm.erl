@@ -671,15 +671,19 @@ connecting('cast', {'member_hungup', CallEvt}, #state{listener_proc=ListenerSrv
                                                      ,member_call_winners=Winners
                                                      ,member_call=Call
                                                      }=State) ->
-    lager:debug("caller hungup while we waited for the agent to connect"),
-    timeout_winners(ListenerSrv, Winners),
-    acdc_queue_listener:cancel_member_call(ListenerSrv, CallEvt),
     CallId = kapps_call:call_id(Call),
-    _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_HANGUP),
-
-    webseq:evt(?WSD_ID, self(), CallId, <<"member call - hungup">>),
-
-    {'next_state', 'ready', clear_member_call(State), 'hibernate'};
+    case kz_json:get_value(<<"Call-ID">>, CallEvt) of
+        CallId ->
+            lager:debug("caller hungup while we waited for the agent to connect"),
+            timeout_winners(ListenerSrv, Winners),
+            acdc_queue_listener:cancel_member_call(ListenerSrv, CallEvt),
+            _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_HANGUP),
+            webseq:evt(?WSD_ID, self(), CallId, <<"member call - hungup">>),
+            {'next_state', 'ready', clear_member_call(State), 'hibernate'};
+        OtherCallId ->
+            lager:debug("ignoring hangup for ~s while processing ~s", [OtherCallId, CallId]),
+            {'next_state', 'connecting', State}
+    end;
 
 connecting('cast', {'register_callback', JObj}, #state{listener_proc=ListenerSrv
                                                       ,connection_timer_ref=ConnRef
