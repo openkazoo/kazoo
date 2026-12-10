@@ -11,6 +11,7 @@ end_ringing_call_test_() ->
     ,fun(_) -> meck:unload([acdc_stats, webseq]) end
     ,[fun caller_hangs_up/0
      ,fun ignores_hangup_for_another_call/0
+     ,fun registers_callback_while_agents_ring/0
      ,fun queue_times_out/0
      ,fun no_ringing_agents/0
      ]
@@ -30,6 +31,16 @@ ignores_hangup_for_another_call() ->
     ?assertEqual([], listener_commands()),
     ?assertEqual({next_state, connecting, State}, Result).
 
+registers_callback_while_agents_ring() ->
+    [A, B] = ringing_agents(),
+    State = ringing_call([A, B]),
+    Callback = kz_json:from_list([{<<"Call-ID">>, <<"call">>}]),
+    Result = acdc_queue_fsm:connecting(cast, {register_callback, Callback}, State),
+    ?assertEqual([{timeout_agent, A}, {timeout_agent, B}], listener_commands()),
+    Expected = State#state{connection_timer_ref=undefined, agent_ring_timer_ref=undefined, member_call_winners=undefined},
+    ?assertEqual({next_state, connect_req, Expected}, Result),
+    ?assert(receive {timeout, undefined, collect_timer_expired} -> true after 0 -> false end).
+
 queue_times_out() ->
     [A, B] = ringing_agents(),
     ?assertEqual([{timeout_agent, A}, {timeout_agent, B}, {timeout_member_call}], expire_call([A, B])).
@@ -47,7 +58,12 @@ expire_call(Winners) ->
 ringing_call(Winners) ->
     Call = kapps_call:set_call_id(<<"call">>, kapps_call:new()),
     kapps_call:put_callid(Call),
-    #state{listener_proc=self(), member_call=Call, member_call_winners=Winners, connection_timer_ref=make_ref()}.
+    #state{listener_proc=self()
+          ,member_call=Call
+          ,member_call_winners=Winners
+          ,connection_timer_ref=make_ref()
+          ,agent_ring_timer_ref=make_ref()
+          }.
 
 ringing_agents() ->
     [kz_json:from_list([{<<"Agent-ID">>, <<"a">>}]), kz_json:from_list([{<<"Agent-ID">>, <<"b">>}])].
