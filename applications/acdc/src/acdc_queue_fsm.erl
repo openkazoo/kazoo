@@ -559,11 +559,7 @@ connecting('cast', {'member_call_cancel', JObj}, #state{listener_proc=ListenerSr
 
             webseq:evt(?WSD_ID, self(), CallId, <<"member call finish - DTMF">>),
 
-            lists:foreach(fun(Winner) ->
-                                  lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                                  acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                          end,
-                          Winners),
+            timeout_winners(ListenerSrv, Winners),
             acdc_queue_listener:exit_member_call(ListenerSrv),
             _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_EXIT),
             {'next_state', 'ready', clear_member_call(State), 'hibernate'};
@@ -672,16 +668,22 @@ connecting('cast', {'member_hungup', CallEvt}, #state{listener_proc=ListenerSrv
 connecting('cast', {'member_hungup', CallEvt}, #state{listener_proc=ListenerSrv
                                                      ,account_id=AccountId
                                                      ,queue_id=QueueId
+                                                     ,member_call_winners=Winners
                                                      ,member_call=Call
                                                      }=State) ->
-    lager:debug("caller hungup while we waited for the agent to connect"),
-    acdc_queue_listener:cancel_member_call(ListenerSrv, CallEvt),
     CallId = kapps_call:call_id(Call),
-    _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_HANGUP),
-
-    webseq:evt(?WSD_ID, self(), CallId, <<"member call - hungup">>),
-
-    {'next_state', 'ready', clear_member_call(State), 'hibernate'};
+    case kz_json:get_value(<<"Call-ID">>, CallEvt) of
+        CallId ->
+            lager:debug("caller hungup while we waited for the agent to connect"),
+            timeout_winners(ListenerSrv, Winners),
+            acdc_queue_listener:cancel_member_call(ListenerSrv, CallEvt),
+            _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_HANGUP),
+            webseq:evt(?WSD_ID, self(), CallId, <<"member call - hungup">>),
+            {'next_state', 'ready', clear_member_call(State), 'hibernate'};
+        OtherCallId ->
+            lager:debug("ignoring hangup for ~s while processing ~s", [OtherCallId, CallId]),
+            {'next_state', 'connecting', State}
+    end;
 
 connecting('cast', {'register_callback', JObj}, #state{listener_proc=ListenerSrv
                                                       ,connection_timer_ref=ConnRef
@@ -694,11 +696,7 @@ connecting('cast', {'register_callback', JObj}, #state{listener_proc=ListenerSrv
     %% cancel agent ringing and do re_req
     erlang:send(self(), {'timeout', 'undefined', ?COLLECT_RESP_MESSAGE}),
     maybe_stop_timer(AgentRef),
-    lists:foreach(fun(Winner) ->
-                          lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
 
     {'next_state', 'connect_req', State#state{connection_timer_ref='undefined'
                                              ,agent_ring_timer_ref='undefined'
@@ -747,11 +745,7 @@ connecting('info', {'timeout', AgentRef, ?AGENT_RING_TIMEOUT_MESSAGE}, #state{ag
     lager:debug("let's try another agent"),
     erlang:send(self(), {'timeout', 'undefined', ?COLLECT_RESP_MESSAGE}),
 
-    lists:foreach(fun(Winner) ->
-                          lager:debug("sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
     {'next_state', 'connect_req', State#state{agent_ring_timer_ref='undefined'
                                              ,member_call_winners='undefined'
                                              }};
@@ -769,11 +763,8 @@ connecting('info', {'timeout', ConnRef, ?CONNECTION_TIMEOUT_MESSAGE}, #state{lis
                                                                             }=State) ->
     lager:debug("connection timeout occurred, bounce the caller out of the queue"),
 
-    lists:foreach(fun(Winner) ->
-                          lager:debug("maybe sending timeout agent  to ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner) ,kz_json:get_value(<<"Process-ID">>, Winner) ]),
-                          maybe_timeout_winner(ListenerSrv, Winner)
-                  end,
-                  Winners),
+    timeout_winners(ListenerSrv, Winners),
+    acdc_queue_listener:timeout_member_call(ListenerSrv),
 
     CallId = kapps_call:call_id(Call),
     _ = acdc_stats:call_abandoned(AccountId, QueueId, CallId, ?ABANDON_TIMEOUT),
@@ -891,11 +882,15 @@ maybe_stop_timer(ConnRef) ->
     _ = erlang:cancel_timer(ConnRef),
     'ok'.
 
--spec maybe_timeout_winner(pid(), kz_term:api_object()) -> 'ok'.
-maybe_timeout_winner(Srv, 'undefined') ->
-    acdc_queue_listener:timeout_member_call(Srv);
-maybe_timeout_winner(Srv, Winner) ->
-    acdc_queue_listener:timeout_member_call(Srv, Winner).
+-spec timeout_winners(pid(), kz_json:objects() | 'undefined') -> 'ok'.
+timeout_winners(_, 'undefined') -> 'ok';
+timeout_winners(ListenerSrv, Winners) ->
+    lists:foreach(fun(Winner) ->
+                          lager:debug("timing out agent ~s(~s)", [kz_json:get_value(<<"Agent-ID">>, Winner)
+                                                                 ,kz_json:get_value(<<"Process-ID">>, Winner)
+                                                                 ]),
+                          acdc_queue_listener:timeout_agent(ListenerSrv, Winner)
+                  end, Winners).
 
 -spec clear_member_call(state()) -> state().
 clear_member_call(#state{connection_timer_ref=ConnRef
