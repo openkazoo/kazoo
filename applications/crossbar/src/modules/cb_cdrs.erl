@@ -90,7 +90,7 @@
         ,{<<"media_server">>, fun col_media_server/3}
         ,{<<"call_priority">>, fun col_call_priority/3}
         ,{<<"interaction_id">>, fun col_interaction_id/3}
-        ,{<<"custom_leg_vars">>,fun col_custom_leg_vars/3}
+        ,{<<"custom_leg_vars">>, fun col_custom_leg_vars/3}
         ]).
 
 -define(COLUMNS_RESELLER
