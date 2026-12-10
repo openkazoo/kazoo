@@ -123,6 +123,43 @@ sbrr_clear_skills_test() ->
     ?assertEqual(#{}, call_assignments(Updated)),
     ?assertEqual(#{<<"general">> => Alice}, call_assignments(add_call({<<"general">>, []}, Updated))).
 
+-spec sbrr_unchanged_skills_test() -> 'ok'.
+sbrr_unchanged_skills_test() ->
+    Alice = <<"Alice">>,
+    Bob = <<"Bob">>,
+    Skills = [<<"EN">>, <<"FR">>],
+    Queue = lists:foldl(fun add_agent/2, create_state(), [{Alice, Skills}, {Bob, Skills}]),
+    Waiting = add_call({<<"bilingual">>, Skills}, Queue),
+    ?assertEqual(#{<<"bilingual">> => Alice}, call_assignments(Waiting)),
+
+    Updated = add_agent({Alice, lists:reverse(Skills)}, Waiting),
+    #state{strategy_state=#strategy_state{agents=#{skill_map := Before}}} = Waiting,
+    #state{strategy_state=#strategy_state{agents=#{skill_map := After}}} = Updated,
+    ?assert(erts_debug:same(Before, After)),
+    ?assertEqual(#{<<"bilingual">> => Bob}, call_assignments(Updated)).
+
+-spec sbrr_rejoin_with_same_skills_test() -> 'ok'.
+sbrr_rejoin_with_same_skills_test() ->
+    Alice = <<"Alice">>,
+    Skills = [<<"FR">>],
+    Waiting = add_call({<<"french">>, Skills}, add_agent({Alice, Skills}, create_state())),
+    Removed = remove_agent(Alice, Waiting),
+    #state{strategy_state=#strategy_state{agents=#{agent_skills := AgentSkills}}} = Removed,
+    ?assertNot(maps:is_key(Alice, AgentSkills)),
+    ?assertEqual(#{}, call_assignments(Removed)),
+    ?assertEqual(#{<<"french">> => Alice}, call_assignments(add_agent({Alice, Skills}, Removed))).
+
+-spec sbrr_readd_without_cached_skills_test() -> 'ok'.
+sbrr_readd_without_cached_skills_test() ->
+    Alice = <<"Alice">>,
+    French = [<<"FR">>],
+    Waiting = add_call({<<"french">>, French}, add_agent({Alice, French}, create_state())),
+    #state{strategy_state=#strategy_state{agents=SBRRSS}=SS} = Waiting,
+    Legacy = Waiting#state{strategy_state=SS#strategy_state{agents=maps:remove(agent_skills, SBRRSS)}},
+    Updated = add_agent({Alice, []}, Legacy),
+    ?assertEqual(#{}, call_assignments(Updated)),
+    ?assertEqual(#{<<"general">> => Alice}, call_assignments(add_call({<<"general">>, []}, Updated))).
+
 call_assignments(#state{strategy_state=#strategy_state{agents=#{call_id_map := Calls}}}) -> Calls.
 
 %%--------------------------------------------------------------------
@@ -406,6 +443,7 @@ apply_n({Fun, Args}, State, N) ->
 %%--------------------------------------------------------------------
 create_state() ->
     SS = #strategy_state{agents=#{agent_id_map => #{}
+                                 ,agent_skills => #{}
                                  ,call_id_map => #{}
                                  ,rr_queue => pqueue4:new()
                                  ,skill_map => #{}

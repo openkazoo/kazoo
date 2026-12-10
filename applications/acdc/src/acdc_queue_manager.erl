@@ -1157,11 +1157,10 @@ update_sbrrss_with_agent(JObj, SS) ->
 
 -spec update_sbrrss_with_agent(kz_term:ne_binary(), agent_priority(), kz_term:ne_binaries(), 'add' | 'remove', 'ringing' | 'busy' | 'undefined', strategy_state(), list()) ->
           strategy_state().
-update_sbrrss_with_agent(AgentId, Priority, Skills, 'add', Flag, #strategy_state{agents=#{rr_queue := RRQueue
-                                                                                         ,skill_map := SkillMap
-                                                                                         }=SBRRSS
+update_sbrrss_with_agent(AgentId, Priority, Skills, 'add', Flag, #strategy_state{agents=#{rr_queue := RRQueue}=SBRRSS
                                                                                 ,details=Details
                                                                                 }=SS, Calls) ->
+    SortedSkills = lists:sort(Skills),
     SS1 = case pqueue4:remove_unique(fun(AgentId1) when AgentId =:= AgentId1 ->
                                              'true';
                                         (_) ->
@@ -1169,16 +1168,12 @@ update_sbrrss_with_agent(AgentId, Priority, Skills, 'add', Flag, #strategy_state
                                      end, RRQueue) of
               {'true', RRQueue1} ->
                   lager:info("re-adding agent ~s (prio ~b) to strategy sbrr with skills ~p", [AgentId, -1 * Priority, Skills]),
-                  %% A ready agent can publish new skills without leaving the queue.
-                  SkillMap1 = remove_agent_from_skill_map(AgentId, SkillMap),
-                  SS#strategy_state{agents=SBRRSS#{rr_queue := pqueue4:in(AgentId, Priority, RRQueue1)
-                                                  ,skill_map := update_skill_map_with_agent(AgentId, Skills, SkillMap1)
-                                                  }};
+                  WithSkills = readd_agent_skills(AgentId, SortedSkills, SBRRSS),
+                  SS#strategy_state{agents=WithSkills#{rr_queue := pqueue4:in(AgentId, Priority, RRQueue1)}};
               {'false', RRQueue1} ->
                   lager:info("adding agent ~s (prio ~b) to strategy sbrr with skills ~p", [AgentId, -1 * Priority, Skills]),
-                  SS#strategy_state{agents=SBRRSS#{rr_queue := pqueue4:in(AgentId, Priority, RRQueue1)
-                                                  ,skill_map := update_skill_map_with_agent(AgentId, Skills, SkillMap)
-                                                  }
+                  WithSkills = add_agent_skills(AgentId, SortedSkills, SBRRSS),
+                  SS#strategy_state{agents=WithSkills#{rr_queue := pqueue4:in(AgentId, Priority, RRQueue1)}
                                    ,details=incr_agent(AgentId, Details)
                                    }
           end,
@@ -1243,7 +1238,9 @@ remove_agent('sbrr', AgentId, #strategy_state{agents=#{rr_queue := RRQueue
                                                   end
                                                  ,RRQueue
                                                  ),
+            AgentSkills = maps:get(agent_skills, SBRRSS, #{}),
             SS1 = SS#strategy_state{agents=SBRRSS#{rr_queue := RRQueue1
+                                                  ,agent_skills => maps:remove(AgentId, AgentSkills)
                                                   ,skill_map := remove_agent_from_skill_map(AgentId, SkillMap)
                                                   }
                                    ,details=decr_agent(AgentId, Details)
@@ -1281,16 +1278,27 @@ set_flag(AgentId, Flag, #strategy_state{details=Details
                      ,busy_agents=BusyAgents1
                      }.
 
--spec update_skill_map_with_agent(kz_term:ne_binary(), kz_term:ne_binaries(), sbrr_skill_map()) -> sbrr_skill_map().
-update_skill_map_with_agent(AgentId, Skills, SkillMap) ->
-    Combos = skill_combinations(Skills),
-    lists:foldl(fun(Combo, MapAcc) ->
-                        AgentIds = maps:get(Combo, MapAcc, sets:new()),
-                        MapAcc#{Combo => sets:add_element(AgentId, AgentIds)}
-                end
-               ,SkillMap
-               ,Combos
-               ).
+-spec readd_agent_skills(kz_term:ne_binary(), kz_term:ne_binaries(), sbrr_strategy_state()) -> sbrr_strategy_state().
+readd_agent_skills(AgentId, SortedSkills, #{agent_skills := AgentSkills}=SBRRSS)
+  when map_get(AgentId, AgentSkills) =:= SortedSkills ->
+    SBRRSS;
+readd_agent_skills(AgentId, SortedSkills, #{skill_map := SkillMap}=SBRRSS) ->
+    %% Queues started before agent_skills was added also rebuild on the first re-add
+    add_agent_skills(AgentId, SortedSkills, SBRRSS#{skill_map := remove_agent_from_skill_map(AgentId, SkillMap)}).
+
+-spec add_agent_skills(kz_term:ne_binary(), kz_term:ne_binaries(), sbrr_strategy_state()) -> sbrr_strategy_state().
+add_agent_skills(AgentId, SortedSkills, #{skill_map := SkillMap}=SBRRSS) ->
+    AgentSkills = maps:get(agent_skills, SBRRSS, #{}),
+    SkillMap1 = lists:foldl(fun(Combo, MapAcc) ->
+                                    AgentIds = maps:get(Combo, MapAcc, sets:new()),
+                                    MapAcc#{Combo => sets:add_element(AgentId, AgentIds)}
+                            end
+                           ,SkillMap
+                           ,skill_combinations(SortedSkills)
+                           ),
+    SBRRSS#{agent_skills => AgentSkills#{AgentId => SortedSkills}
+           ,skill_map := SkillMap1
+           }.
 
 -spec remove_agent_from_skill_map(kz_term:ne_binary(), sbrr_skill_map()) -> sbrr_skill_map().
 remove_agent_from_skill_map(AgentId, SkillMap) ->
@@ -1311,9 +1319,9 @@ remove_agent_from_skill_map(AgentId, SkillMap) ->
 %% @end
 %%------------------------------------------------------------------------------
 -spec skill_combinations(kz_term:ne_binaries()) -> [kz_term:ne_binaries(), ...].
-skill_combinations(Skills) ->
-    %% reverse sort skills, so they end up in order after fold
-    skill_combinations(lists:reverse(lists:sort(Skills)), [[]]).
+skill_combinations(SortedSkills) ->
+    %% Add skills in reverse order to keep each combination sorted
+    skill_combinations(lists:reverse(SortedSkills), [[]]).
 
 -spec skill_combinations(kz_term:ne_binaries(), [kz_term:ne_binaries(), ...]) -> [kz_term:ne_binaries(), ...].
 skill_combinations([], Combos) -> Combos;
@@ -1535,6 +1543,7 @@ create_strategy_state('mi', #strategy_state{agents=AgentL}=SS, AccountDb, QueueI
     end;
 create_strategy_state('sbrr', #strategy_state{agents='undefined'}=SS, AccountDb, QueueId) ->
     SBRRStrategyState = #{agent_id_map => #{}
+                         ,agent_skills => #{}
                          ,call_id_map => #{}
                          ,rr_queue => pqueue4:new()
                          ,skill_map => #{}
