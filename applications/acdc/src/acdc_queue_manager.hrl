@@ -7,6 +7,7 @@
 -type sbrr_skill_map() :: #{kz_term:ne_binaries() := sets:set()}. % skill keys must be alphabetically sorted
 -type sbrr_id_map() :: #{kz_term:ne_binary() := kz_term:ne_binary()}.
 -type sbrr_strategy_state() :: #{agent_id_map := sbrr_id_map() % maps agent IDs to assigned call IDs
+                                ,agent_skills => #{kz_term:ne_binary() => kz_term:ne_binaries()} % sorted skills by agent
                                 ,call_id_map := sbrr_id_map() % maps assigned call IDs to agent IDs
                                 ,rr_queue := pqueue4:queue()
                                 ,skill_map := sbrr_skill_map()
