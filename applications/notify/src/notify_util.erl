@@ -113,7 +113,19 @@ smtp_options() ->
       ,{'no_mx_lookups', NoMxLookups}
       ,{'tls', smtp_tls_option(TLS)}
       ,{'ssl', SSL}
+      ,smtp_tls_client_options(SSL, Relay)
       ]).
+
+-spec smtp_tls_client_options(boolean(), string()) -> {'sockopts' | 'tls_options', kz_term:proplist()}.
+smtp_tls_client_options('true', Relay) ->
+    {'sockopts', smtp_ssl_options(Relay)};
+smtp_tls_client_options('false', Relay) ->
+    {'tls_options', smtp_ssl_options(Relay)}.
+
+-spec smtp_ssl_options(string()) -> kz_term:proplist().
+smtp_ssl_options(Relay) ->
+    %% smtp_socket sets depth to 0, which rejects intermediate CAs
+    [{'depth', 10} | kz_http:default_ssl_options(Relay)].
 
 -spec smtp_auth_option(kz_term:ne_binary()) -> atom().
 smtp_auth_option(<<"if_available">>) ->
